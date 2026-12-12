@@ -1,10 +1,9 @@
-import sqlite3
 from typing import Generator
 
-from . import config, db
+from . import db
 
 
-def get_db() -> Generator[sqlite3.Connection, None, None]:
+def get_db() -> Generator[db.Connection, None, None]:
     connection = db.connect()
     try:
         yield connection

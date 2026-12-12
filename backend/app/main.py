@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -17,9 +16,9 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_database()
-    # On Vercel each function instance starts with an empty /tmp, so seed the
-    # demo catalogue on first request. Docker deployments seed in the entrypoint.
-    if os.environ.get("VERCEL"):
+    # Seed the demo catalogue once. The seed is a no-op on databases that
+    # already contain events, so cold starts and restarts keep user data.
+    if config.auto_seed():
         from .seed import seed
 
         seed()

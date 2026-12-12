@@ -4,9 +4,9 @@ A full-stack event ticket booking platform with a **Netflix-style dark interface
 
 ![Eventix home](docs/screenshots/01-home.png)
 
-**Live demo:** https://eventix-event-booking.vercel.app — SPA and FastAPI run together as Vercel Services. Vercel's filesystem is ephemeral, so browsing, search and login are consistent while bookings and admin edits are not durable across instances; see [Deployment](#deployment) for the durable Docker option.
+**Live demo:** https://eventix-event-booking.vercel.app — the SPA and FastAPI run together as Vercel Services, backed by a Neon Postgres database provisioned through the Vercel Marketplace. Bookings, cancellations and admin edits persist across deployments.
 
-Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite backend, JWT auth, business-rule enforcement and a 25-test automated suite.
+Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI backend with PostgreSQL in production (SQLite for local development and tests), JWT auth, business-rule enforcement and a 25-test automated suite.
 
 ---
 
@@ -49,7 +49,8 @@ Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite bac
 ### Backend
 
 - REST API with JWT-protected routes and role-based admin checks.
-- SQLite persistence with foreign keys, uniqueness constraints and CHECK constraints.
+- PostgreSQL in production (Neon, provisioned through the Vercel Marketplace) and SQLite for local development and tests, behind one small data-access layer.
+- Foreign keys, uniqueness constraints and CHECK constraints enforced by the database.
 - Server-side enforcement of every booking business rule.
 - Password hashing with PBKDF2-SHA256 (200,000 iterations, per-password salt).
 
@@ -86,7 +87,7 @@ Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite bac
 
 **Backend**
 - Python 3.11+ / FastAPI
-- SQLite (file database — no in-memory store)
+- PostgreSQL (Neon) in production, SQLite for local development and tests
 - PyJWT (HS256)
 - PBKDF2-SHA256 password hashing
 - pytest + HTTPX/TestClient
@@ -151,7 +152,10 @@ npm run preview
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `EVENTIX_DB` | `backend/data/eventix.db` | SQLite file path |
+| `EVENTIX_DATABASE_URL` | — | Postgres URL for local development against Postgres (takes priority over `EVENTIX_DB`) |
+| `DATABASE_URL` | — | Postgres URL injected automatically by the Vercel Neon integration |
+| `EVENTIX_DB` | `backend/data/eventix.db` | SQLite file path when no Postgres URL is configured |
+| `EVENTIX_AUTO_SEED` | `1` | Seed the demo catalogue on startup when the database is empty (`0` disables) |
 | `EVENTIX_JWT_SECRET` | dev placeholder | JWT signing secret — set this in production |
 | `EVENTIX_ADMIN_EMAIL` | `admin@eventix.dev` | Seeded admin email |
 | `EVENTIX_ADMIN_PASSWORD` | `Admin@123` | Seeded admin password |
@@ -230,7 +234,7 @@ Validation failures return `422` and a list of field-level messages, which the f
 
 | Rule | Where it lives |
 | --- | --- |
-| Event codes are unique (case-insensitive) | SQLite `UNIQUE COLLATE NOCASE` + service-level check |
+| Event codes are unique (case-insensitive) | Unique index on `lower(code)` + service-level check |
 | Tickets must be a whole number ≥ 1 | Pydantic `Field(ge=1)` + service validation |
 | Tickets cannot exceed available seats | Conditional `UPDATE ... WHERE seats_available >= ?` |
 | Seats never change on a rejected booking | Validation happens before the decrement, inside one transaction |
@@ -291,7 +295,7 @@ Coverage highlights:
 
 Full details are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-### Live on Vercel (single project)
+### Live on Vercel (services + Neon Postgres)
 
 The deployed app runs both halves as [Vercel Services](https://vercel.com/docs/services):
 
@@ -303,32 +307,41 @@ and everything else to the SPA. Pushes to `main` deploy automatically, and the
 browser calls the API on the same origin, so no `VITE_API_URL` or CORS setup is
 needed.
 
-Vercel Functions only expose a writable `/tmp`, so the SQLite file lives there
-and the demo catalogue is seeded per instance. Browsing, search and login are
-consistent, but writes (bookings, admin edits) are **not durable** across
-instances. Use the Docker option below when data must persist and bookings must
-be reliable.
+Persistence comes from **Neon Postgres**, installed from the Vercel Marketplace
+and connected to the project. The integration injects `DATABASE_URL` (plus
+`POSTGRES_URL` and friends) into Production and Preview, and the backend uses it
+automatically — no code change is required to switch from SQLite to Postgres.
+Tables, indexes and the seeded catalogue are created on first request, and
+every write survives redeploys.
 
-### Durable: Render + persistent disk
+To connect a database on a fresh Vercel project:
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Laxmikant3/eventix-event-booking_)
+1. Open **Project → Storage → Integrations → Create Database** and choose
+   **Neon**.
+2. Pick the free plan and a region close to your functions (e.g. `iad1`).
+3. When provisioning finishes, connect the database to the project and tick
+   Production + Preview.
+4. Redeploy so the function picks up `DATABASE_URL`.
 
-The included `render.yaml` deploys the Docker image on Render's free plan — no
-card required. Render prompts for `EVENTIX_ADMIN_PASSWORD`; set a strong value.
-A free instance keeps SQLite consistent while it is running but resets on
-redeploy or after it spins down. For durable data, upgrade the service to
-`0.5c-512mb` (about $7/month), add a 1 GB disk at `/data`, and set
-`EVENTIX_DB=/data/eventix.db` (the commented block in `render.yaml`).
+Neon's free tier includes 0.5 GB of storage and does not require a card.
 
-Once Render gives you the service URL, set the repository variable
-`RENDER_API_URL` or tell me the URL and I will point the Vercel `/api` rewrite
-at it. Without that proxy, the Render URL already serves the full app on its
-own.
+### Local Postgres (optional)
+
+```powershell
+$env:EVENTIX_DATABASE_URL = "postgresql://user:password@host:5432/eventix?sslmode=require"
+cd backend
+python -m app.seed
+uvicorn app.main:app --reload
+```
+
+Without `EVENTIX_DATABASE_URL` / `DATABASE_URL` the API keeps using SQLite at
+`backend/data/eventix.db`, which is what the test suite uses.
 
 ### Durable: one Docker service anywhere
 
 The included `Dockerfile` builds the SPA and serves it from FastAPI, so the UI
-and API share one origin and a mounted volume keeps SQLite persistent.
+and API share one origin and a mounted volume keeps SQLite persistent. Set
+`DATABASE_URL` instead to use Postgres.
 
 ```powershell
 docker build -t eventix .
@@ -337,9 +350,8 @@ docker run -p 8000:8000 -v eventix-data:/data `
 ```
 
 Open http://localhost:8000 — the app, `/api` and `/docs` are all served there.
-`render.yaml` deploys the same image on Render with a persistent disk; Railway
-and Fly.io work the same way (mount a volume at `/data` and set
-`EVENTIX_DB=/data/eventix.db`).
+Railway, Fly.io and any container host work the same way (mount a volume at
+`/data` and set `EVENTIX_DB=/data/eventix.db`).
 
 ### Split deployment (optional)
 
@@ -357,7 +369,7 @@ with `EVENTIX_CORS_ORIGINS`.
 ├── backend
 │   ├── app
 │   │   ├── auth_deps.py        # current-user / admin dependencies
-│   │   ├── config.py           # env-driven settings
+│   │   ├── config.py           # env-driven settings (Postgres URL / SQLite path)
 │   │   ├── db.py               # schema, connections, admin bootstrap
 │   │   ├── dependencies.py     # DB dependency + startup setup
 │   │   ├── main.py             # FastAPI app + CORS + routes
@@ -386,8 +398,7 @@ with `EVENTIX_CORS_ORIGINS`.
 │   ├── screenshots/
 │   └── test-report.txt
 ├── Dockerfile                  # single-service UI + API image
-├── render.yaml                 # Render blueprint with persistent disk
-├── vercel.json                 # SPA build when root = repository
+├── vercel.json                 # Vercel Services + routing
 └── README.md
 ```
 

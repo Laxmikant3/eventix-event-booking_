@@ -14,6 +14,10 @@ if str(BACKEND_DIR) not in sys.path:
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("EVENTIX_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("EVENTIX_AUTO_SEED", "0")
+    monkeypatch.delenv("EVENTIX_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     monkeypatch.setenv("EVENTIX_JWT_SECRET", "test-secret")
     monkeypatch.setenv("EVENTIX_ADMIN_EMAIL", "admin@test.dev")
     monkeypatch.setenv("EVENTIX_ADMIN_PASSWORD", "Admin@123")

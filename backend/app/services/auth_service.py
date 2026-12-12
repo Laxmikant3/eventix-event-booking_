@@ -1,15 +1,14 @@
-import sqlite3
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 
-from ..db import utc_now_iso
+from ..auth_deps import serialize_user
+from ..db import Connection, Row, utc_now_iso
 from ..schemas import LoginRequest, RegisterRequest
 from ..security import create_access_token, hash_password, verify_password
-from ..auth_deps import serialize_user
 
 
-def _issue_token(user: sqlite3.Row) -> dict:
+def _issue_token(user: Row) -> dict:
     return {
         "access_token": create_access_token(user["id"], user["role"]),
         "token_type": "bearer",
@@ -17,9 +16,9 @@ def _issue_token(user: sqlite3.Row) -> dict:
     }
 
 
-def register(connection: sqlite3.Connection, data: RegisterRequest) -> dict:
+def register(connection: Connection, data: RegisterRequest) -> dict:
     existing = connection.execute(
-        "SELECT id FROM users WHERE email = ?", (data.email,)
+        "SELECT id FROM users WHERE lower(email) = lower(?)", (data.email,)
     ).fetchone()
     if existing:
         raise HTTPException(
@@ -38,9 +37,9 @@ def register(connection: sqlite3.Connection, data: RegisterRequest) -> dict:
     return _issue_token(user)
 
 
-def login(connection: sqlite3.Connection, data: LoginRequest) -> dict:
+def login(connection: Connection, data: LoginRequest) -> dict:
     user = connection.execute(
-        "SELECT * FROM users WHERE email = ?", (data.email,)
+        "SELECT * FROM users WHERE lower(email) = lower(?)", (data.email,)
     ).fetchone()
     if user is None or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(

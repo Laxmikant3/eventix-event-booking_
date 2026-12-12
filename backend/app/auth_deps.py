@@ -1,17 +1,17 @@
-import sqlite3
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .db import Connection, Row
 from .dependencies import get_db
 from .security import decode_access_token
 
 bearer = HTTPBearer(auto_error=False)
 
 
-def serialize_user(row: sqlite3.Row) -> dict:
+def serialize_user(row: Row) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -23,8 +23,8 @@ def serialize_user(row: sqlite3.Row) -> dict:
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-    connection: sqlite3.Connection = Depends(get_db),
-) -> sqlite3.Row:
+    connection: Connection = Depends(get_db),
+) -> Row:
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -49,7 +49,7 @@ def get_current_user(
     return user
 
 
-def require_admin(user: sqlite3.Row = Depends(get_current_user)) -> sqlite3.Row:
+def require_admin(user: Row = Depends(get_current_user)) -> Row:
     if user["role"] != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

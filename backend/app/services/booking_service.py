@@ -1,9 +1,8 @@
-import sqlite3
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 
-from ..db import utc_now_iso
+from ..db import Connection, Row, utc_now_iso
 from .event_service import get_event_or_404, parse_iso, serialize_event
 
 BOOKING_SELECT = """
@@ -20,7 +19,7 @@ JOIN events e ON e.id = b.event_id
 """
 
 
-def serialize_booking(row: sqlite3.Row) -> dict:
+def serialize_booking(row: Row) -> dict:
     event_start = parse_iso(row["event_starts_at"])
     return {
         "id": row["id"],
@@ -47,7 +46,7 @@ def serialize_booking(row: sqlite3.Row) -> dict:
     }
 
 
-def _get_booking_or_404(connection: sqlite3.Connection, booking_id: int) -> sqlite3.Row:
+def _get_booking_or_404(connection: Connection, booking_id: int) -> Row:
     row = connection.execute(
         BOOKING_SELECT + " WHERE b.id = ?", (booking_id,)
     ).fetchone()
@@ -59,7 +58,7 @@ def _get_booking_or_404(connection: sqlite3.Connection, booking_id: int) -> sqli
 
 
 def book_tickets(
-    connection: sqlite3.Connection, user_id: int, event_id: int, tickets: int
+    connection: Connection, user_id: int, event_id: int, tickets: int
 ) -> dict:
     event = get_event_or_404(connection, event_id)
 
@@ -102,7 +101,7 @@ def book_tickets(
     return serialize_booking(_get_booking_or_404(connection, booking.lastrowid))
 
 
-def list_user_bookings(connection: sqlite3.Connection, user_id: int) -> list[dict]:
+def list_user_bookings(connection: Connection, user_id: int) -> list[dict]:
     rows = connection.execute(
         BOOKING_SELECT + " WHERE b.user_id = ? ORDER BY b.booked_at DESC", (user_id,)
     ).fetchall()
@@ -110,7 +109,7 @@ def list_user_bookings(connection: sqlite3.Connection, user_id: int) -> list[dic
 
 
 def cancel_booking(
-    connection: sqlite3.Connection, user_id: int, booking_id: int
+    connection: Connection, user_id: int, booking_id: int
 ) -> dict:
     booking = _get_booking_or_404(connection, booking_id)
 
@@ -142,5 +141,5 @@ def cancel_booking(
     return serialize_booking(_get_booking_or_404(connection, booking_id))
 
 
-def get_event_public(connection: sqlite3.Connection, event_id: int) -> dict:
+def get_event_public(connection: Connection, event_id: int) -> dict:
     return serialize_event(get_event_or_404(connection, event_id))

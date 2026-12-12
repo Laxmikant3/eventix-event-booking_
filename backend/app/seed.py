@@ -200,11 +200,12 @@ def seed(force: bool = False) -> None:
             connection.execute("DELETE FROM events")
 
         existing_user = connection.execute(
-            "SELECT id FROM users WHERE email = ?", ("demo@eventix.dev",)
+            "SELECT id FROM users WHERE lower(email) = lower(?)", ("demo@eventix.dev",)
         ).fetchone()
         if existing_user is None:
             connection.execute(
-                "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, 'user', ?)",
+                "INSERT INTO users (name, email, password_hash, role, created_at) "
+                "VALUES (?, ?, ?, 'user', ?) ON CONFLICT DO NOTHING",
                 ("Demo Attendee", "demo@eventix.dev", hash_password("Demo@123"), db.utc_now_iso()),
             )
 
@@ -213,7 +214,7 @@ def seed(force: bool = False) -> None:
             connection.execute(
                 """INSERT INTO events
                    (code, name, venue, category, starts_at, price, seats_available, description, image_url, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
                 (
                     event["code"],
                     event["name"],

@@ -1,9 +1,8 @@
-import sqlite3
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 
-from ..db import utc_now_iso
+from ..db import Connection, Row, utc_now_iso
 from ..schemas import EventRequest
 
 
@@ -18,7 +17,7 @@ def to_utc_iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def serialize_event(row: sqlite3.Row) -> dict:
+def serialize_event(row: Row) -> dict:
     start = parse_iso(row["starts_at"])
     return {
         "id": row["id"],
@@ -38,7 +37,7 @@ def serialize_event(row: sqlite3.Row) -> dict:
 
 
 def list_events(
-    connection: sqlite3.Connection, include_past: bool = False
+    connection: Connection, include_past: bool = False
 ) -> list[dict]:
     query = "SELECT * FROM events"
     params: tuple = ()
@@ -51,7 +50,7 @@ def list_events(
 
 
 def search_events(
-    connection: sqlite3.Connection,
+    connection: Connection,
     q: str | None = None,
     venue: str | None = None,
     category: str | None = None,
@@ -69,13 +68,16 @@ def search_events(
         params.append(utc_now_iso())
     if q:
         like = f"%{q.strip()}%"
-        query += " AND (name LIKE ? OR venue LIKE ? OR category LIKE ? OR description LIKE ?)"
+        query += (
+            " AND (lower(name) LIKE lower(?) OR lower(venue) LIKE lower(?)"
+            " OR lower(category) LIKE lower(?) OR lower(description) LIKE lower(?))"
+        )
         params.extend([like, like, like, like])
     if venue:
-        query += " AND venue LIKE ?"
+        query += " AND lower(venue) LIKE lower(?)"
         params.append(f"%{venue.strip()}%")
     if category:
-        query += " AND category = ?"
+        query += " AND lower(category) = lower(?)"
         params.append(category.strip().lower())
     if date_from:
         query += " AND starts_at >= ?"
@@ -95,7 +97,7 @@ def search_events(
     return [serialize_event(row) for row in rows]
 
 
-def get_event_or_404(connection: sqlite3.Connection, event_id: int) -> sqlite3.Row:
+def get_event_or_404(connection: Connection, event_id: int) -> Row:
     row = connection.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
         raise HTTPException(
@@ -105,9 +107,9 @@ def get_event_or_404(connection: sqlite3.Connection, event_id: int) -> sqlite3.R
 
 
 def _ensure_unique_code(
-    connection: sqlite3.Connection, code: str, ignore_id: int | None = None
+    connection: Connection, code: str, ignore_id: int | None = None
 ) -> None:
-    query = "SELECT id FROM events WHERE code = ?"
+    query = "SELECT id FROM events WHERE lower(code) = lower(?)"
     params: list = [code]
     if ignore_id is not None:
         query += " AND id != ?"
@@ -119,7 +121,7 @@ def _ensure_unique_code(
         )
 
 
-def create_event(connection: sqlite3.Connection, data: EventRequest) -> dict:
+def create_event(connection: Connection, data: EventRequest) -> dict:
     _ensure_unique_code(connection, data.code)
     cursor = connection.execute(
         """INSERT INTO events
@@ -143,7 +145,7 @@ def create_event(connection: sqlite3.Connection, data: EventRequest) -> dict:
 
 
 def update_event(
-    connection: sqlite3.Connection, event_id: int, data: EventRequest
+    connection: Connection, event_id: int, data: EventRequest
 ) -> dict:
     get_event_or_404(connection, event_id)
     _ensure_unique_code(connection, data.code, ignore_id=event_id)
@@ -167,7 +169,7 @@ def update_event(
     return serialize_event(get_event_or_404(connection, event_id))
 
 
-def delete_event(connection: sqlite3.Connection, event_id: int) -> None:
+def delete_event(connection: Connection, event_id: int) -> None:
     get_event_or_404(connection, event_id)
     bookings = connection.execute(
         "SELECT COUNT(*) AS count FROM bookings WHERE event_id = ? AND status = 'confirmed'",
@@ -183,7 +185,7 @@ def delete_event(connection: sqlite3.Connection, event_id: int) -> None:
     connection.commit()
 
 
-def add_seats(connection: sqlite3.Connection, event_id: int, seats: int) -> dict:
+def add_seats(connection: Connection, event_id: int, seats: int) -> dict:
     get_event_or_404(connection, event_id)
     connection.execute(
         "UPDATE events SET seats_available = seats_available + ? WHERE id = ?",
