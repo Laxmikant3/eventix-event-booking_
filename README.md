@@ -4,6 +4,8 @@ A full-stack event ticket booking platform with a **Netflix-style dark interface
 
 ![Eventix home](docs/screenshots/01-home.png)
 
+**Live demo:** https://eventix-event-booking.vercel.app — SPA and FastAPI run together as Vercel Services. Demo data is reseeded per function instance on Vercel; see [Deployment](#deployment) for the durable Docker option.
+
 Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite backend, JWT auth, business-rule enforcement and a 25-test automated suite.
 
 ---
@@ -289,7 +291,23 @@ Coverage highlights:
 
 Full details are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-### Recommended: one Docker service
+### Live on Vercel (single project)
+
+The deployed app runs both halves as [Vercel Services](https://vercel.com/docs/services):
+
+- `frontend/` is built with Vite and serves every non-API route with SPA fallback.
+- `backend/` runs `app.main:app` on the Python runtime for `/api/*`.
+
+The root `vercel.json` declares the services and routes `/api/(.*)` to FastAPI
+and everything else to the SPA. Pushes to `main` deploy automatically, and the
+browser calls the API on the same origin, so no `VITE_API_URL` or CORS setup is
+needed.
+
+Vercel Functions only expose a writable `/tmp`, so the SQLite file lives there
+and the demo catalogue is seeded per instance. That is fine for a demo; use the
+Docker option below when data must survive restarts.
+
+### Durable: one Docker service
 
 The included `Dockerfile` builds the SPA and serves it from FastAPI, so the UI
 and API share one origin and a mounted volume keeps SQLite persistent.
@@ -305,28 +323,12 @@ Open http://localhost:8000 — the app, `/api` and `/docs` are all served there.
 and Fly.io work the same way (mount a volume at `/data` and set
 `EVENTIX_DB=/data/eventix.db`).
 
-### Vercel frontend (split deployment)
+### Split deployment (optional)
 
-The repository ships two configs so either project layout works:
-
-- root `vercel.json` — build `frontend/`, output `frontend/dist`
-- `frontend/vercel.json` — Vite preset, output `dist`
-
-Both rewrite every route to `index.html` (SPA deep links). In the Vercel
-project set **Root Directory** to `frontend` (or the repo root), then set:
-
-```text
-VITE_API_URL = https://<api-host>/api
-```
-
-and redeploy. The API must run somewhere with a disk (Render/Railway/Fly) —
-Vercel Functions cannot persist SQLite between invocations. Allow the Vercel
-origin on the API with `EVENTIX_CORS_ORIGINS`.
-
-> The deployed Vercel URL returning Vercel's own `404 NOT_FOUND` (even for
-> `/index.html`) means no build output is being served. Fix the Root
-> Directory/build settings above and redeploy; see the deployment guide for the
-> exact values.
+`frontend/vercel.json` keeps the frontend deployable on its own with the Vite
+preset and SPA rewrites. Point it at an API on another host with
+`VITE_API_URL=https://<api-host>/api`, and allow the Vercel origin on the API
+with `EVENTIX_CORS_ORIGINS`.
 
 ---
 

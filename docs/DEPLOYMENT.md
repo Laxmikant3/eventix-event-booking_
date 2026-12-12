@@ -1,74 +1,97 @@
 # Deployment guide
 
-Eventix is a two-part app: a React SPA and a FastAPI + SQLite API. There are two
-supported ways to deploy it.
+Eventix is a React SPA plus a FastAPI + SQLite API. It ships in two deployment
+shapes:
 
 | Option | Best for | What you get |
 | --- | --- | --- |
-| **A. Single Docker service** (recommended) | Render, Railway, Fly.io, any VPS | UI + API on one URL, persistent SQLite disk, no CORS setup |
-| **B. Vercel UI + separate API** | Keeping the existing Vercel link | Vercel serves the SPA; FastAPI runs on another host |
+| **A. Vercel Services** (live default) | One public URL, zero servers | SPA + API in one project; SQLite lives in `/tmp` per function instance |
+| **B. Single Docker service** | Data that must survive restarts | UI + API on one URL with a persistent SQLite volume |
+
+The public deployment is:
+
+**https://eventix-event-booking.vercel.app**
 
 ---
 
-## Why the current Vercel URL returns `404 NOT_FOUND`
+## What the 404 was
 
-`https://eventix-event-booking.vercel.app` returns Vercel's own 404 page for
-`/`, `/login` **and** `/index.html`. That means the deployment is not shipping
-any static output at all — this is a project configuration issue, not an app
-crash.
+`https://eventix-event-booking.vercel.app` used to return Vercel's platform
+`404 NOT_FOUND` for `/`, `/login` and even `/index.html`. That happens when the
+project serves no build output — the monorepo build settings were wrong, not the
+application.
 
-Vercel needs to know that this is a monorepo with the SPA in `frontend/`.
-Two configurations are included, so either project setup works:
+It is fixed in the repository:
 
-- Repository root as **Root Directory** → `vercel.json`
-- `frontend` as **Root Directory** → `frontend/vercel.json`
+- Root `vercel.json` declares two Vercel Services and the public routing.
+- `frontend/vercel.json` keeps the frontend buildable on its own.
+- `backend/app/config.py` uses `/tmp/eventix.db` when `VERCEL` is set.
+- `backend/app/main.py` seeds the demo catalogue on the first Vercel request.
 
-Both define the SPA rewrite so deep links such as `/bookings` and `/admin`
-resolve to `index.html` instead of 404ing.
+---
 
-### Fix it in the Vercel dashboard
+## Option A — Vercel Services (current live setup)
 
-1. Open the project → **Settings → Build & Development Settings**.
-2. Set **Root Directory** to `frontend` (leave the toggle on), or to the
-   repository root. Do **not** leave it pointing at a non-existent folder.
-3. If the Root Directory is `frontend`:
-   - Framework Preset: **Vite**
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-   - Install Command: `npm install`
-4. If the Root Directory is the repository root:
-   - Framework Preset: **Other**
-   - Build Command: `cd frontend && npm run build`
-   - Output Directory: `frontend/dist`
-   - Install Command: `cd frontend && npm ci`
-5. Add the API URL (see below), then **Deployments → Redeploy**.
+The root `vercel.json` is:
 
-> Pushing a commit also triggers a redeploy if the GitHub integration is
-> connected. Settings changes alone do not rebuild the existing deployment —
-> always redeploy after changing them.
-
-### API URL for the Vercel build
-
-The SPA reads `VITE_API_URL` at build time (`frontend/src/api/client.js`):
-
-```text
-VITE_API_URL = https://<your-api-host>/api
+```json
+{
+  "services": {
+    "frontend": { "root": "frontend/", "framework": "vite" },
+    "backend": {
+      "root": "backend/",
+      "framework": "fastapi",
+      "entrypoint": "app.main:app"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}
 ```
 
-Set it in **Settings → Environment Variables** for Production (and Preview),
-then redeploy. If it is missing, the app falls back to same-origin `/api`,
-which only works when one service serves both the UI and the API.
+Requests behave like this:
 
-Vite inlines this value, so a new value requires a new build — editing the
-variable alone is not enough.
+| Request | Service | Path the service sees |
+| --- | --- | --- |
+| `GET /` | frontend | `/` |
+| `GET /bookings` | frontend | `/bookings` (SPA fallback) |
+| `GET /api/events` | backend | `/api/events` |
+| `POST /api/auth/login` | backend | `/api/auth/login` |
+
+Because the browser calls the API on the same origin, no `VITE_API_URL` and no
+CORS configuration is required. Pushing to `main` redeploys the project if the
+GitHub integration is connected.
+
+### Storage caveat
+
+Vercel Functions have a read-only filesystem except `/tmp`, and `/tmp` is tied
+to a function instance. The backend therefore:
+
+- stores SQLite at `/tmp/eventix.db`
+- creates the schema and admin account on startup
+- seeds the 14 demo events on the first request of each instance
+
+Bookings work normally for a demo, but data may reset or differ between warm
+instances. Use Option B when persistence matters.
+
+### If the platform 404 ever returns
+
+1. Project → **Settings → General → Root Directory** must be the repository
+   root (or empty), **not** `frontend`.
+2. Build settings should be left to `vercel.json` (no conflicting Build
+   Command or Output Directory override in the dashboard).
+3. **Deployments → Redeploy** after changing settings. A settings change alone
+   does not rebuild an existing deployment.
 
 ---
 
-## Option A — single Docker service (recommended)
+## Option B — single Docker service (durable)
 
 The included `Dockerfile` builds the React app, copies it next to FastAPI, and
-FastAPI serves the SPA with a history fallback. Result: one URL for the whole
-product and no CORS configuration.
+FastAPI serves the SPA with a history fallback. One URL serves the whole
+product, and a mounted volume keeps SQLite across restarts.
 
 ### Render (Blueprint)
 
@@ -132,25 +155,25 @@ Open http://localhost:8000 — the API, docs (`/docs`) and the SPA are all there
 
 ---
 
-## Option B — Vercel UI + separate API
+## Split deployment (optional)
 
-1. Deploy the backend with Option A (Render/Railway/Fly) or any Python host.
-2. Note its public URL, e.g. `https://eventix-api.onrender.com`.
-3. In Vercel, set `VITE_API_URL=https://eventix-api.onrender.com/api`.
-4. Redeploy. Confirm `https://<api-host>/api/health` returns
-   `{"status":"ok","service":"eventix"}`.
-5. On the API host, allow the Vercel origin:
+`frontend/vercel.json` deploys the SPA on its own (Vite preset, output `dist`,
+SPA rewrites). Point it at an API on another host:
+
+```text
+VITE_API_URL = https://<api-host>/api
+```
+
+Set it in **Settings → Environment Variables** for Production (and Preview),
+then redeploy — Vite inlines the value at build time. On the API host allow the
+Vercel origin:
 
 ```text
 EVENTIX_CORS_ORIGINS=https://eventix-event-booking.vercel.app
 ```
 
 `EVENTIX_CORS_ORIGIN_REGEX` already defaults to `https://.*\.vercel\.app`, so
-preview deployments work without extra configuration.
-
-On serverless platforms (including Vercel Functions) the SQLite file is
-ephemeral. That is why the API belongs on a host with a disk, or would need a
-migration to Postgres/Turso for true persistence.
+preview URLs work without extra configuration.
 
 ---
 
@@ -158,13 +181,13 @@ migration to Postgres/Turso for true persistence.
 
 | Variable | Default | Used by | Purpose |
 | --- | --- | --- | --- |
-| `EVENTIX_DB` | `backend/data/eventix.db` | API | SQLite file path. Use `/data/eventix.db` with a mounted volume. |
+| `EVENTIX_DB` | `backend/data/eventix.db`, `/tmp/eventix.db` on Vercel | API | SQLite file path. Use `/data/eventix.db` with a mounted volume. |
 | `EVENTIX_JWT_SECRET` | dev placeholder | API | JWT signing secret — always set in production. |
 | `EVENTIX_ADMIN_EMAIL` | `admin@eventix.dev` | API | Seeded admin email. |
 | `EVENTIX_ADMIN_PASSWORD` | `Admin@123` | API | Seeded admin password — change it in production. |
 | `EVENTIX_CORS_ORIGINS` | localhost origins | API | Comma-separated allowed origins. |
 | `EVENTIX_CORS_ORIGIN_REGEX` | `https://.*\.vercel\.app` | API | Regex for Vercel preview origins; set to an empty string to disable. |
-| `VITE_API_URL` | `/api` | Frontend build | Full API prefix used by the browser. |
+| `VITE_API_URL` | `/api` | Frontend build | Full API prefix used by the browser. Not needed on Vercel Services. |
 | `PORT` | `8000` | Container | Port uvicorn binds to; most hosts set this automatically. |
 
 ## Verifying a deployment
@@ -173,12 +196,13 @@ migration to Postgres/Turso for true persistence.
 # API health
 Invoke-RestMethod https://<host>/api/health
 
-# Events are seeded
-(Invoke-RestMethod https://<host>/api/events).Count
+# Events are seeded (the response is { "events": [...] })
+(Invoke-RestMethod https://<host>/api/events).events.Count
 
 # SPA deep link (should be 200, not 404)
 (Invoke-WebRequest https://<host>/bookings -UseBasicParsing).StatusCode
 ```
 
-Then sign in with `admin@eventix.dev / Admin@123` (or the password you set) and
-book/cancel a ticket to confirm the database is writable.
+Then sign in with `admin@eventix.dev / Admin@123` (or the password you set),
+book a ticket, open **My Bookings**, and cancel it to confirm the database is
+writable.
