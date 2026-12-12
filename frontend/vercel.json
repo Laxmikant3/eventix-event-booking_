@@ -11,15 +11,6 @@
   ],
   "headers": [
     {
-      "source": "/(.*)",
-      "headers": [
-        {
-          "key": "X-Eventix-Config",
-          "value": "frontend-root"
-        }
-      ]
-    },
-    {
       "source": "/assets/(.*)",
       "headers": [
         {

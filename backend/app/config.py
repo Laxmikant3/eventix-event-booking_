@@ -6,7 +6,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 def database_path() -> Path:
     """Allow tests and deployments to point at a different SQLite file."""
-    return Path(os.environ.get("EVENTIX_DB", BASE_DIR / "data" / "eventix.db"))
+    explicit = os.environ.get("EVENTIX_DB")
+    if explicit:
+        return Path(explicit)
+    # Vercel Functions only allow writes under /tmp. This keeps the demo usable
+    # there; use Docker/Render with a volume when data must survive restarts.
+    if os.environ.get("VERCEL"):
+        return Path("/tmp/eventix.db")
+    return BASE_DIR / "data" / "eventix.db"
 
 
 def jwt_secret() -> str:
