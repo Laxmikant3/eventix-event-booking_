@@ -1,17 +1,19 @@
 # Render Blueprint — one web service that serves both the API and the React SPA.
-# Deploy: Render Dashboard -> New -> Blueprint -> pick this repository.
+# Deploy: https://render.com/deploy?repo=https://github.com/Laxmikant3/eventix-event-booking_
 #
 # The persistent disk keeps the SQLite database across deploys and restarts.
-# If you switch to the free plan, remove the `disk` block and accept that the
-# database resets whenever the service redeploys (the app still works).
+# A disk requires a paid instance: 0.5 CPU / 512 MB is $7/month plus $0.25/GB
+# for the disk. For a $0 trial, change `plan` to `free` and remove the `disk`
+# block and EVENTIX_DB; the app works but data resets on redeploy/spin-down.
 services:
   - type: web
     name: eventix
     runtime: docker
-    plan: starter
+    plan: 0.5c-512mb
+    region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    autoDeploy: true
+    autoDeployTrigger: commit
     envVars:
       - key: EVENTIX_DB
         value: /data/eventix.db
@@ -20,8 +22,6 @@ services:
       - key: EVENTIX_ADMIN_EMAIL
         value: admin@eventix.dev
       - key: EVENTIX_ADMIN_PASSWORD
-        sync: false
-      - key: EVENTIX_CORS_ORIGINS
         sync: false
     disk:
       name: eventix-data

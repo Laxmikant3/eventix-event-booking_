@@ -97,18 +97,23 @@ product, and a mounted volume keeps SQLite across restarts.
 
 ### Render (Blueprint)
 
-1. Push this repository to GitHub.
-2. In Render: **New → Blueprint**, select the repository.
-3. Render reads `render.yaml`, builds the Dockerfile, mounts a 1 GB disk at
-   `/data`, and generates `EVENTIX_JWT_SECRET`.
-4. Set `EVENTIX_ADMIN_PASSWORD` when prompted (and optionally
-   `EVENTIX_CORS_ORIGINS`).
-5. Open the service URL. The container seeds 14 events and the demo accounts on
-   first boot.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Laxmikant3/eventix-event-booking_)
 
-`render.yaml` uses the `starter` plan because persistent disks are not
-available on the free plan. To trial it for free, remove the `disk` block and
-the `plan` line — the app works, but the SQLite file resets on redeploy.
+1. Open the deploy link and sign in with GitHub.
+2. Review the `eventix` web service and set `EVENTIX_ADMIN_PASSWORD` when
+   prompted.
+3. Click **Apply**. Render builds the Dockerfile, mounts a 1 GB disk at
+   `/data`, and generates `EVENTIX_JWT_SECRET`.
+4. Open the service URL, e.g. `https://eventix.onrender.com`. The container
+   seeds 14 events and the demo accounts on first boot.
+5. Point the Vercel `/api` rewrite at this URL (or use the Render URL on its
+   own — it serves the SPA too).
+
+The blueprint uses `plan: 0.5c-512mb` because persistent disks require a paid
+instance: about **$7/month** plus **$0.25/GB** for the disk. For a $0 trial,
+change `plan` to `free` and remove the `disk` block and the `EVENTIX_DB`
+variable — the app works, but SQLite resets on redeploy and after the free
+instance spins down.
 
 ### Railway
 

@@ -309,7 +309,22 @@ consistent, but writes (bookings, admin edits) are **not durable** across
 instances. Use the Docker option below when data must persist and bookings must
 be reliable.
 
-### Durable: one Docker service
+### Durable: Render + persistent disk
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Laxmikant3/eventix-event-booking_)
+
+The included `render.yaml` deploys the Docker image with a 1 GB disk mounted at
+`/data` and a generated JWT secret. Render will prompt for
+`EVENTIX_ADMIN_PASSWORD`; set a strong value. The disk requires a paid instance
+(about $7/month); switch the blueprint to `plan: free` and remove the disk for
+a $0 trial that resets on redeploy.
+
+Once Render gives you the service URL, set the repository variable
+`RENDER_API_URL` or tell me the URL and I will point the Vercel `/api` rewrite
+at it. Without that proxy, the Render URL already serves the full app on its
+own.
+
+### Durable: one Docker service anywhere
 
 The included `Dockerfile` builds the SPA and serves it from FastAPI, so the UI
 and API share one origin and a mounted volume keeps SQLite persistent.
