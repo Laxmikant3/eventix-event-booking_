@@ -313,11 +313,12 @@ be reliable.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Laxmikant3/eventix-event-booking_)
 
-The included `render.yaml` deploys the Docker image with a 1 GB disk mounted at
-`/data` and a generated JWT secret. Render will prompt for
-`EVENTIX_ADMIN_PASSWORD`; set a strong value. The disk requires a paid instance
-(about $7/month); switch the blueprint to `plan: free` and remove the disk for
-a $0 trial that resets on redeploy.
+The included `render.yaml` deploys the Docker image on Render's free plan — no
+card required. Render prompts for `EVENTIX_ADMIN_PASSWORD`; set a strong value.
+A free instance keeps SQLite consistent while it is running but resets on
+redeploy or after it spins down. For durable data, upgrade the service to
+`0.5c-512mb` (about $7/month), add a 1 GB disk at `/data`, and set
+`EVENTIX_DB=/data/eventix.db` (the commented block in `render.yaml`).
 
 Once Render gives you the service URL, set the repository variable
 `RENDER_API_URL` or tell me the URL and I will point the Vercel `/api` rewrite
