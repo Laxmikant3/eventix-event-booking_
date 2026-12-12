@@ -1,5 +1,9 @@
 const TOKEN_KEY = 'eventix_token'
 
+// Local development uses the Vite proxy at /api. Deployments set
+// VITE_API_URL to the full API prefix, e.g. https://eventix-api.onrender.com/api
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message)
@@ -26,7 +30,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
 
   let response
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

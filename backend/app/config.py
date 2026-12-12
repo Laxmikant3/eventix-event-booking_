@@ -21,5 +21,20 @@ def admin_password() -> str:
     return os.environ.get("EVENTIX_ADMIN_PASSWORD", "Admin@123")
 
 
+def cors_origins() -> list[str]:
+    """Comma-separated list of allowed browser origins."""
+    raw = os.environ.get(
+        "EVENTIX_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+    )
+    return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+
+
+def cors_origin_regex() -> str | None:
+    """Allow preview deployments such as https://<project>-git-main.vercel.app."""
+    value = os.environ.get("EVENTIX_CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app").strip()
+    return value or None
+
+
 JWT_ALGORITHM = "HS256"
 TOKEN_TTL_HOURS = 24

@@ -1,0 +1,29 @@
+# Render Blueprint — one web service that serves both the API and the React SPA.
+# Deploy: Render Dashboard -> New -> Blueprint -> pick this repository.
+#
+# The persistent disk keeps the SQLite database across deploys and restarts.
+# If you switch to the free plan, remove the `disk` block and accept that the
+# database resets whenever the service redeploys (the app still works).
+services:
+  - type: web
+    name: eventix
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: EVENTIX_DB
+        value: /data/eventix.db
+      - key: EVENTIX_JWT_SECRET
+        generateValue: true
+      - key: EVENTIX_ADMIN_EMAIL
+        value: admin@eventix.dev
+      - key: EVENTIX_ADMIN_PASSWORD
+        sync: false
+      - key: EVENTIX_CORS_ORIGINS
+        sync: false
+    disk:
+      name: eventix-data
+      mountPath: /data
+      sizeGB: 1

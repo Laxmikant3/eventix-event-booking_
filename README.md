@@ -18,6 +18,7 @@ Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite bac
 - [API reference](#api-reference)
 - [Business rules](#business-rules)
 - [Testing](#testing)
+- [Deployment](#deployment)
 - [Project structure](#project-structure)
 - [Design notes](#design-notes)
 - [My AI Usage](#my-ai-usage)
@@ -152,6 +153,9 @@ npm run preview
 | `EVENTIX_JWT_SECRET` | dev placeholder | JWT signing secret — set this in production |
 | `EVENTIX_ADMIN_EMAIL` | `admin@eventix.dev` | Seeded admin email |
 | `EVENTIX_ADMIN_PASSWORD` | `Admin@123` | Seeded admin password |
+| `EVENTIX_CORS_ORIGINS` | localhost origins | Comma-separated browser origins allowed to call the API |
+| `EVENTIX_CORS_ORIGIN_REGEX` | `https://.*\.vercel\.app` | Allow Vercel preview origins |
+| `VITE_API_URL` | `/api` | Frontend build-time API prefix (set in production) |
 
 Example:
 
@@ -281,6 +285,51 @@ Coverage highlights:
 
 ---
 
+## Deployment
+
+Full details are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+### Recommended: one Docker service
+
+The included `Dockerfile` builds the SPA and serves it from FastAPI, so the UI
+and API share one origin and a mounted volume keeps SQLite persistent.
+
+```powershell
+docker build -t eventix .
+docker run -p 8000:8000 -v eventix-data:/data `
+  -e EVENTIX_JWT_SECRET="a-long-random-secret" eventix
+```
+
+Open http://localhost:8000 — the app, `/api` and `/docs` are all served there.
+`render.yaml` deploys the same image on Render with a persistent disk; Railway
+and Fly.io work the same way (mount a volume at `/data` and set
+`EVENTIX_DB=/data/eventix.db`).
+
+### Vercel frontend (split deployment)
+
+The repository ships two configs so either project layout works:
+
+- root `vercel.json` — build `frontend/`, output `frontend/dist`
+- `frontend/vercel.json` — Vite preset, output `dist`
+
+Both rewrite every route to `index.html` (SPA deep links). In the Vercel
+project set **Root Directory** to `frontend` (or the repo root), then set:
+
+```text
+VITE_API_URL = https://<api-host>/api
+```
+
+and redeploy. The API must run somewhere with a disk (Render/Railway/Fly) —
+Vercel Functions cannot persist SQLite between invocations. Allow the Vercel
+origin on the API with `EVENTIX_CORS_ORIGINS`.
+
+> The deployed Vercel URL returning Vercel's own `404 NOT_FOUND` (even for
+> `/index.html`) means no build output is being served. Fix the Root
+> Directory/build settings above and redeploy; see the deployment guide for the
+> exact values.
+
+---
+
 ## Project structure
 
 ```text
@@ -310,10 +359,15 @@ Coverage highlights:
 │   │   ├── App.jsx             # routes + providers
 │   │   └── index.css           # Tailwind theme + Netflix masks
 │   ├── vite.config.js          # Tailwind plugin + /api proxy
+│   ├── vercel.json             # SPA rewrites when root = frontend
 │   └── package.json
 ├── docs
+│   ├── DEPLOYMENT.md           # hosting, Vercel settings, env vars
 │   ├── screenshots/
 │   └── test-report.txt
+├── Dockerfile                  # single-service UI + API image
+├── render.yaml                 # Render blueprint with persistent disk
+├── vercel.json                 # SPA build when root = repository
 └── README.md
 ```
 
