@@ -73,8 +73,10 @@ to a function instance. The backend therefore:
 - creates the schema and admin account on startup
 - seeds the 14 demo events on the first request of each instance
 
-Bookings work normally for a demo, but data may reset or differ between warm
-instances. Use Option B when persistence matters.
+Reads (browse, search, login) work consistently. Writes are **not durable**:
+a booking or admin edit made on one instance may be invisible to another
+instance, so a cancellation can return `Booking not found`. Use Option B when
+bookings and edits must be reliable.
 
 ### If the platform 404 ever returns
 

@@ -4,7 +4,7 @@ A full-stack event ticket booking platform with a **Netflix-style dark interface
 
 ![Eventix home](docs/screenshots/01-home.png)
 
-**Live demo:** https://eventix-event-booking.vercel.app — SPA and FastAPI run together as Vercel Services. Demo data is reseeded per function instance on Vercel; see [Deployment](#deployment) for the durable Docker option.
+**Live demo:** https://eventix-event-booking.vercel.app — SPA and FastAPI run together as Vercel Services. Vercel's filesystem is ephemeral, so browsing, search and login are consistent while bookings and admin edits are not durable across instances; see [Deployment](#deployment) for the durable Docker option.
 
 Built for the Incubyte TDD Kata: React + Tailwind frontend, FastAPI + SQLite backend, JWT auth, business-rule enforcement and a 25-test automated suite.
 
@@ -304,8 +304,10 @@ browser calls the API on the same origin, so no `VITE_API_URL` or CORS setup is
 needed.
 
 Vercel Functions only expose a writable `/tmp`, so the SQLite file lives there
-and the demo catalogue is seeded per instance. That is fine for a demo; use the
-Docker option below when data must survive restarts.
+and the demo catalogue is seeded per instance. Browsing, search and login are
+consistent, but writes (bookings, admin edits) are **not durable** across
+instances. Use the Docker option below when data must persist and bookings must
+be reliable.
 
 ### Durable: one Docker service
 
